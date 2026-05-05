@@ -42,8 +42,25 @@ __device__ __forceinline__ void atomicAdd_half2(half2* address, half2 val) {
 }
 
 //
+// Whether HIP/ROCm provides native ::atomicAdd(__half*, __half) and
+// ::atomicAdd(__half2*, __half2) overloads in <hip/amd_detail/amd_hip_fp16.h>.
+// They were added by ROCm/rocm-systems#5194 (commit dee3ca018, Apr 29 2026)
+// and are present from ROCm 7.13 onward.  Defining additional unqualified
+// `atomicAdd` overloads here would cause:
+//     "call to 'atomicAdd' is ambiguous"
+// (return-type and const-qualifier differences make both candidates equally
+// good).  See ROCM-24166 / ROCm/TheRock#5026.
+//
+#if defined(USE_ROCM) && defined(HIP_VERSION_MAJOR) &&                  \
+    ((HIP_VERSION_MAJOR > 7) ||                                         \
+     (HIP_VERSION_MAJOR == 7 && HIP_VERSION_MINOR >= 13))
+  #define VLLM_GPTQ_HIP_HAS_NATIVE_ATOMICADD_HALF 1
+#else
+  #define VLLM_GPTQ_HIP_HAS_NATIVE_ATOMICADD_HALF 0
+#endif
 
-#if defined(__CUDA_ARCH__) || defined(USE_ROCM)
+#if defined(__CUDA_ARCH__) || \
+    (defined(USE_ROCM) && !VLLM_GPTQ_HIP_HAS_NATIVE_ATOMICADD_HALF)
   #if __CUDA_ARCH__ < 700 || defined(USE_ROCM)
 
 __device__ __forceinline__ void atomicAdd(half* address, half val) {
